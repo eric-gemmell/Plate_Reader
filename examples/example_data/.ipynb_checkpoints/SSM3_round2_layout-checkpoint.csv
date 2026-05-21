@@ -1,0 +1,9 @@
+	1	2	3	4	5	6	7	8	9	10	11	12
+A	blank	control	experiment: 579_1_E2	experiment: 579_1_E2	experiment: 579_1_E2	experiment: 579_1_E2	experiment: 579_3_A6	experiment: 579_3_A6	experiment: 579_3_A6	experiment: 579_3_A6	control	blank
+B	experiment: 579_2_E12	experiment: 579_2_E12	experiment: 579_2_E12	experiment: 579_2_E12	experiment: 579_2_E9	experiment: 579_2_E9	experiment: 579_2_E9	experiment: 579_2_E9	control	control	control	control
+C	experiment: 579_1_F10	experiment: 579_1_F10	experiment: 579_1_F10	experiment: 579_1_F10	experiment: 579_3_E1	experiment: 579_3_E1	experiment: 579_3_E1	experiment: 579_3_E1	experiment: 579_1_G5	experiment: 579_1_G5	experiment: 579_1_G5	experiment: 579_1_G5
+D	experiment: 579_3_D8	experiment: 579_3_D8	experiment: 579_3_D8	experiment: 579_3_D8	control	blank	control	control	experiment: 579_2_G4	experiment: 579_2_G4	experiment: 579_2_G4	experiment: 579_2_G4
+E	experiment: 579_1_D1	experiment: 579_1_D1	experiment: 579_1_D1	experiment: 579_1_D1	control	control	blank	control	experiment: 579_2_A10	experiment: 579_2_A10	experiment: 579_2_A10	experiment: 579_2_A10
+F	experiment: 579_1_H6	experiment: 579_1_H6	experiment: 579_1_H6	experiment: 579_1_H6	experiment: 579_1_G4	experiment: 579_1_G4	experiment: 579_1_G4	experiment: 579_1_G4	experiment: 579_2_A5	experiment: 579_2_A5	experiment: 579_2_A5	experiment: 579_2_A5
+G	control	control	control	control	experiment: 579_1_G2	experiment: 579_1_G2	experiment: 579_1_G2	experiment: 579_1_G2	experiment: 579_3_H10	experiment: 579_3_H10	experiment: 579_3_H10	experiment: 579_3_H10
+H	blank	control	experiment: 579_1_A4	experiment: 579_1_A4	experiment: 579_1_A4	experiment: 579_1_A4	experiment: 579_1_D2	experiment: 579_1_D2	experiment: 579_1_D2	experiment: 579_1_D2	control	blank
