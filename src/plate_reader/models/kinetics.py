@@ -1,4 +1,6 @@
 
+import numbers
+import operator
 from dataclasses import dataclass, field
 from typing import Optional, Dict
 import numpy as np
@@ -58,6 +60,90 @@ class WellData:
         """Check if this well shows saturation."""
         return self.stop_index is not None
 
+    # --- Arithmetic -------------------------------------------------------
+    #
+    # The operand mode is decided by whether kinetics have been computed
+    # (``has_kinetics``):
+    #
+    # * Absorbance mode (no rate): operate element-wise on ``absorbance``.
+    #   Two wells must share the same config, array size and time points;
+    #   ``time`` and ``config`` are carried through.
+    # * Kinetics mode (rate set): operate on ``rate``; absorbance, time and
+    #   config are dropped (the result is a bare WellData carrying the rate).
+    #
+    # ``+`` / ``-`` work between two wells or with a scalar; ``*`` / ``/``
+    # work only with a scalar. Every operation returns a new WellData.
+
+    def _combine(self, other: "WellData", op) -> "WellData":
+        if self.has_kinetics != other.has_kinetics:
+            raise ValueError(
+                "cannot combine a well with kinetics and one without"
+            )
+
+        if self.has_kinetics:
+            new_rate = op(self.rate, other.rate)
+            result = WellData()
+            result.rate = new_rate
+            result.slope = new_rate
+            return result
+
+        if self.config != other.config:
+            raise ValueError("cannot combine wells with different configs")
+        if self.absorbance.shape != other.absorbance.shape:
+            raise ValueError("cannot combine wells with different absorbance sizes")
+        if not np.array_equal(self.time, other.time):
+            raise ValueError("cannot combine wells with different time points")
+
+        return WellData(
+            time=self.time.copy(),
+            absorbance=op(self.absorbance, other.absorbance),
+            config=self.config,
+        )
+
+    def _apply_scalar(self, op) -> "WellData":
+        if self.has_kinetics:
+            new_rate = op(self.rate)
+            result = WellData()
+            result.rate = new_rate
+            result.slope = new_rate
+            return result
+
+        return WellData(
+            time=self.time.copy(),
+            absorbance=op(self.absorbance),
+            config=self.config,
+        )
+
+    def __add__(self, other):
+        if isinstance(other, WellData):
+            return self._combine(other, operator.add)
+        if isinstance(other, numbers.Real):
+            return self._apply_scalar(lambda x: x + other)
+        return NotImplemented
+
+    def __sub__(self, other):
+        if isinstance(other, WellData):
+            return self._combine(other, operator.sub)
+        if isinstance(other, numbers.Real):
+            return self._apply_scalar(lambda x: x - other)
+        return NotImplemented
+
+    def __mul__(self, other):
+        if isinstance(other, numbers.Real):
+            return self._apply_scalar(lambda x: x * other)
+        return NotImplemented
+
+    def __truediv__(self, other):
+        if isinstance(other, numbers.Real):
+            return self._apply_scalar(lambda x: x / other)
+        return NotImplemented
+
+    def __radd__(self, other):
+        return self.__add__(other)
+
+    def __rmul__(self, other):
+        return self.__mul__(other)
+
 
 class PlateData:
 
@@ -111,3 +197,53 @@ class PlateData:
         n_with_kinetics = sum(1 for w in self.wells.values() if w.has_kinetics)
         return (f"PlateData(name={self.plate_name!r}, "
                 f"wells={n_wells}, computed={n_with_kinetics})")
+
+    # --- Arithmetic -------------------------------------------------------
+    #
+    # PlateData arithmetic delegates to the underlying WellData objects
+    # item-wise. ``+`` / ``-`` work between two plates (which must have
+    # exactly the same set of well IDs) or with a scalar; ``*`` / ``/`` work
+    # only with a scalar. The result is a new PlateData carrying the left
+    # operand's ``plate_name`` and ``config``; any error raised inside a
+    # well propagates.
+
+    def _binary(self, other, op) -> "PlateData":
+        result = PlateData(plate_name=self.plate_name, config=self.config)
+
+        if isinstance(other, PlateData):
+            if set(self.wells) != set(other.wells):
+                raise ValueError(
+                    "cannot combine plates with different well IDs"
+                )
+            for well_id, well in self.wells.items():
+                result.add_well_data(well_id, op(well, other.wells[well_id]))
+            return result
+
+        if isinstance(other, numbers.Real):
+            for well_id, well in self.wells.items():
+                result.add_well_data(well_id, op(well, other))
+            return result
+
+        return NotImplemented
+
+    def __add__(self, other):
+        return self._binary(other, operator.add)
+
+    def __sub__(self, other):
+        return self._binary(other, operator.sub)
+
+    def __mul__(self, other):
+        if isinstance(other, PlateData):
+            return NotImplemented
+        return self._binary(other, operator.mul)
+
+    def __truediv__(self, other):
+        if isinstance(other, PlateData):
+            return NotImplemented
+        return self._binary(other, operator.truediv)
+
+    def __radd__(self, other):
+        return self.__add__(other)
+
+    def __rmul__(self, other):
+        return self.__mul__(other)

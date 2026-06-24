@@ -103,7 +103,7 @@ def parse_clariostar_csv(filename: str) -> PlateData:
                 current_time = parse_time_to_seconds(time_str)
 
             # Check for data row
-            elif row[0] in string.ascii_uppercase[:8] and current_time is not None:
+            elif len(row[0]) == 1 and row[0] in string.ascii_uppercase[:8] and current_time is not None:
                 row_letter = row[0]
                 for col_idx, absorbance in enumerate(row[1:13]):  # Columns 1-12
                     well_id = f"{row_letter}{col_idx + 1}"
@@ -179,7 +179,7 @@ def parse_clariostar_excel(filename: str) -> PlateData:
 def load_plate_reader_data(filename: str, time_increment: float = 15) -> PlateData:
     extension = filename.split(".")[-1].lower()
     
-    if extension == "asc":
+    if extension in ("asc", "txt"):
         return parse_tecan_ascii(filename, time_increment)
     elif extension == "csv":
         return parse_clariostar_csv(filename)

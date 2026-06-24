@@ -149,5 +149,9 @@ def import_excel_layout(
     return _layout_from_grid(grid, plate_name=plate_name)
 
 
-# Alias for backwards compatibility
-import_layout = import_tsv_layout
+def import_layout(filename: str, plate_name: Optional[str] = None) -> PlateLayout:
+    extension = filename.rsplit(".", 1)[-1].lower()
+    if extension == "xlsx":
+        return import_excel_layout(filename, plate_name=plate_name)
+    else:
+        return import_tsv_layout(filename, plate_name=plate_name)
