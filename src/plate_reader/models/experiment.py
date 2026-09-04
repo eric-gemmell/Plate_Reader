@@ -91,6 +91,43 @@ class Experiment:
                 node[leaf_key] = list(rates)
         return nested
 
+    def build_nested_concentration_dict(self, time: Optional[float] = None, separator: str = ":") -> Dict[str, Any]:
+        type_label_concs: Dict[WellType, Dict[str, List[float]]] = {}
+        type_unlabeled_concs: Dict[WellType, List[float]] = {}
+
+        for well_id, well in self.plate_layout.layout.items():
+            well_data = self.plate_data.get_well_data(well_id)
+            if not well_data or well_data.concentration is None:
+                continue
+            if time is None:
+                conc = float(well_data.concentration[-1])
+            else:
+                matches = np.where(np.isclose(well_data.time, time))[0]
+                if len(matches) == 0:
+                    raise ValueError(f"Time {time} not found in well {well_id}")
+                conc = float(well_data.concentration[matches[0]])
+
+            wt = well.well_type
+            if well.label:
+                type_label_concs.setdefault(wt, {}).setdefault(well.label, []).append(conc)
+            else:
+                type_unlabeled_concs.setdefault(wt, []).append(conc)
+
+        active_types = set(type_label_concs.keys()) | set(type_unlabeled_concs.keys())
+        per_type: Dict[str, Any] = {}
+        for wt in active_types:
+            labeled = type_label_concs.get(wt, {})
+            unlabeled = type_unlabeled_concs.get(wt, [])
+            if labeled:
+                tree = self._build_label_tree(labeled, separator)
+                if unlabeled:
+                    tree["_unlabeled"] = unlabeled
+                per_type[wt.value] = tree
+            else:
+                per_type[wt.value] = unlabeled
+
+        return per_type
+
     def build_nested_rates_dict(self, separator: str = ":") -> Dict[str, Any]:
         # Collect rates grouped by (well_type, label)
         type_label_rates: Dict[WellType, Dict[str, List[float]]] = {}

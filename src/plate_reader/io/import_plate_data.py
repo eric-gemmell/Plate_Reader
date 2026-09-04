@@ -134,6 +134,7 @@ def parse_clariostar_excel(filename: str) -> PlateData:
     sheet = workbook.active
 
     current_time = None
+    endpoint_rows = []  # collect data rows in case there are no Cycle markers
 
     for row in sheet.iter_rows(values_only=True):
         if not row or row[0] is None:
@@ -145,26 +146,21 @@ def parse_clariostar_excel(filename: str) -> PlateData:
             current_time = parse_time_to_seconds(time_str)
 
         # Check for data row
-        elif row[0] in string.ascii_uppercase[:8] and current_time is not None:
-            row_letter = row[0]
-            for col_idx in range(12):
-                if col_idx + 1 >= len(row):
-                    break
+        elif row[0] in string.ascii_uppercase[:8]:
+            if current_time is not None:
+                _parse_excel_data_row(row, current_time, plate_dict)
+            else:
+                endpoint_rows.append(row)
 
-                well_id = f"{row_letter}{col_idx + 1}"
-                absorbance = row[col_idx + 1]
-
-                if absorbance is not None:
-                    try:
-                        plate_dict[well_id]["time"].append(current_time)
-                        plate_dict[well_id]["abs"].append(float(absorbance))
-                    except (ValueError, TypeError):
-                        continue
+    # Endpoint file: no Cycle markers found, treat all data rows as t=0
+    if current_time is None:
+        for row in endpoint_rows:
+            _parse_excel_data_row(row, 0.0, plate_dict)
 
     # Convert to PlateData object
     plate_name = os.path.splitext(os.path.basename(filename))[0]
     plate_data = PlateData(plate_name=plate_name)
-    
+
     for well_id, data in plate_dict.items():
         if data["time"]:
             well_data = WellData(
@@ -172,8 +168,23 @@ def parse_clariostar_excel(filename: str) -> PlateData:
                 absorbance=np.array(data["abs"], dtype=np.float64)
             )
             plate_data.add_well_data(well_id, well_data)
-    
+
     return plate_data
+
+
+def _parse_excel_data_row(row: tuple, current_time: float, plate_dict: dict) -> None:
+    row_letter = row[0]
+    for col_idx in range(12):
+        if col_idx + 1 >= len(row):
+            break
+        well_id = f"{row_letter}{col_idx + 1}"
+        absorbance = row[col_idx + 1]
+        if absorbance is not None:
+            try:
+                plate_dict[well_id]["time"].append(current_time)
+                plate_dict[well_id]["abs"].append(float(absorbance))
+            except (ValueError, TypeError):
+                continue
 
 
 def load_plate_reader_data(filename: str, time_increment: float = 15) -> PlateData:

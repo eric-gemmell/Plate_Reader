@@ -185,6 +185,20 @@ class PlateData:
             if data.rate is not None
         }
 
+    def get_concentrations(self, time: Optional[float] = None) -> Dict[WellID, float]:
+        result = {}
+        for well_id, data in self.wells.items():
+            if data.concentration is None:
+                continue
+            if time is None:
+                result[well_id] = float(data.concentration[-1])
+            else:
+                matches = np.where(np.isclose(data.time, time))[0]
+                if len(matches) == 0:
+                    raise ValueError(f"Time {time} not found in well {well_id}")
+                result[well_id] = float(data.concentration[matches[0]])
+        return result
+
     def get_wells_with_status(self, status: str) -> Dict[WellID, WellData]:
         return {
             well_id: data

@@ -48,7 +48,7 @@ def test_plot_well_kinetics_passes_correct_values(kinetic_plate):
             assert np.array_equal(plate[well_id]["values"], well_data.concentration)
 
             if well_data.status == "good":
-                assert plate[well_id]["colour"] == "steelblue"
+                assert plate[well_id]["colour"] == "darkblue"
             else:
                 assert plate[well_id]["colour"] == "darkred"
 

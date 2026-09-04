@@ -24,7 +24,7 @@ def plot_well_kinetics(
         entry = {
             "time": well_data.time,
             "values": well_data.concentration,
-            "colour": "steelblue" if well_data.status == "good" else "darkred",
+            "colour": "darkblue" if well_data.status == "good" else "darkred",
         }
 
         if well_data.status == "good" and well_data.slope is not None:

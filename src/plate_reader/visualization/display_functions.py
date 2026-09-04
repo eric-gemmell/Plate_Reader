@@ -1,17 +1,11 @@
 import string
 import numpy as np
 import matplotlib.pyplot as plt
-from matplotlib.colors import to_rgb
 from typing import Dict, List, Optional, Tuple
 
 from ..models.plate import WellID
 
 _DEFAULT_COLOURS = ["grey", "steelblue", "coral", "mediumseagreen", "mediumpurple", "darkorange"]
-
-
-def _lighten(colour: str, amount: float = 0.5) -> Tuple[float, float, float]:
-    rgb = np.array(to_rgb(colour))
-    return tuple(rgb + (1 - rgb) * amount)
 
 
 def plot_single_values(
@@ -99,7 +93,6 @@ def plot_slopes(
             colour = well.get("colour", default_colour_cycle[plate_idx % len(default_colour_cycle)])
             if not isinstance(colour, str):
                 raise TypeError(f"well colour must be str, got {type(colour).__name__}")
-            trendline_colour = _lighten(colour)
 
             trendline_time = well.get("trendline_time")
             trendline_values = well.get("trendline_values")
@@ -116,8 +109,8 @@ def plot_slopes(
             ax.plot(time, values, color=colour, linewidth=1.5)
 
             if trendline_time is not None and trendline_values is not None:
-                ax.plot(trendline_time, trendline_values, color=trendline_colour,
-                        linestyle="--", linewidth=1, alpha=0.8)
+                ax.plot(trendline_time, trendline_values, color="black",
+                        linestyle="--", linewidth=2, alpha=1.0)
 
             if annotations and well_id in annotations:
                 ax.text(0.95, 0.95, annotations[well_id],
