@@ -10,10 +10,10 @@ import plate_reader as pr
 FILES = Path(__file__).parent.parent / "files"
 
 pNPS_assay = pr.AssayConfig(
-    blank_absorption=0.042,
-    unit_absorption=10.801,
-    volume=200.0,
-    absorption_cutoff=3,
+    conc_fn=pr.concentration_equations.beer_lambert(
+        wavelength=405, blank=0.042, unit_absorption=10.801, volume=200.0, cutoff=3,
+    ),
+    kinetics_fn=pr.kinetics_equations.linear_enzyme_units(volume=200.0),
 )
 
 

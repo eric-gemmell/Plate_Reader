@@ -11,10 +11,10 @@ from plate_reader.testing import mock_generators
 FILES = Path(__file__).parent.parent / "files"
 
 pNPS_assay = pr.AssayConfig(
-    blank_absorption=0.042,
-    unit_absorption=10.801,
-    volume=200.0,
-    absorption_cutoff=3,
+    conc_fn=pr.concentration_equations.beer_lambert(
+        wavelength=405, blank=0.042, unit_absorption=10.801, volume=200.0, cutoff=3,
+    ),
+    kinetics_fn=pr.kinetics_equations.linear_enzyme_units(volume=200.0),
 )
 
 
@@ -50,7 +50,7 @@ def test_plot_final_concentrations_passes_correct_values(plate_data):
         for well_id, well_data in plate_data.wells.items():
             if well_data.concentration is not None and len(well_data.concentration) > 0:
                 assert well_id in values
-                assert values[well_id] == pytest.approx(well_data.concentration[-1])
+                assert values[well_id] == pytest.approx(well_data.concentration[-1], nan_ok=True)
 
 
 def test_plot_final_concentrations_no_concentrations(capsys):

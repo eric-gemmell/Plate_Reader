@@ -22,6 +22,8 @@ import pytest
 
 import plate_reader as pr
 
+WAVELENGTH = np.array([405.0])
+
 
 def make_well(absorbance, time=None, config=None):
     absorbance = np.asarray(absorbance, dtype=float)
@@ -30,6 +32,7 @@ def make_well(absorbance, time=None, config=None):
     return pr.WellData(
         time=np.asarray(time, dtype=float),
         absorbance=absorbance,
+        wavelengths=WAVELENGTH.copy(),
         config=config,
     )
 
@@ -59,8 +62,8 @@ def test_subtract_plates_delegates_per_well():
     result = a - b
 
     assert isinstance(result, pr.PlateData)
-    assert result.wells["A1"].absorbance.tolist() == [0.5, 1.5, 2.5]
-    assert result.wells["A2"].absorbance.tolist() == [3.0, 2.0, 1.0]
+    assert result.wells["A1"].absorbance.ravel().tolist() == [0.5, 1.5, 2.5]
+    assert result.wells["A2"].absorbance.ravel().tolist() == [3.0, 2.0, 1.0]
 
 
 def test_add_plates_delegates_per_well():
@@ -69,7 +72,7 @@ def test_add_plates_delegates_per_well():
 
     result = a + b
 
-    assert result.wells["A1"].absorbance.tolist() == [1.5, 2.5, 3.5]
+    assert result.wells["A1"].absorbance.ravel().tolist() == [1.5, 2.5, 3.5]
 
 
 def test_subtract_kinetics_plates_delegates_rates():
@@ -104,8 +107,8 @@ def test_subtract_does_not_mutate_operands():
 
     a - b
 
-    assert a.wells["A1"].absorbance.tolist() == [1.0, 2.0, 3.0]
-    assert b.wells["A1"].absorbance.tolist() == [0.5, 0.5, 0.5]
+    assert a.wells["A1"].absorbance.ravel().tolist() == [1.0, 2.0, 3.0]
+    assert b.wells["A1"].absorbance.ravel().tolist() == [0.5, 0.5, 0.5]
 
 
 # =========================================================================
@@ -113,10 +116,10 @@ def test_subtract_does_not_mutate_operands():
 # =========================================================================
 
 def test_subtract_keeps_left_name_and_config():
-    config = pr.AssayConfig(volume=150.0)
+    config = pr.AssayConfig(kinetics_fn=pr.kinetics_equations.linear_enzyme_units(volume=150.0))
     a = make_plate({"A1": make_well([1.0, 2.0, 3.0])}, name="reaction", config=config)
     b = make_plate({"A1": make_well([0.5, 0.5, 0.5])}, name="hydrolysis",
-                   config=pr.AssayConfig(volume=150.0))
+                   config=config)
 
     result = a - b
 
@@ -171,8 +174,8 @@ def test_scalar_multiply_plate():
 
     result = plate * 2.0
 
-    assert result.wells["A1"].absorbance.tolist() == [2.0, 4.0, 6.0]
-    assert result.wells["A2"].absorbance.tolist() == [4.0, 4.0, 4.0]
+    assert result.wells["A1"].absorbance.ravel().tolist() == [2.0, 4.0, 6.0]
+    assert result.wells["A2"].absorbance.ravel().tolist() == [4.0, 4.0, 4.0]
 
 
 def test_scalar_add_plate():
@@ -180,7 +183,7 @@ def test_scalar_add_plate():
 
     result = plate + 1.0
 
-    assert result.wells["A1"].absorbance.tolist() == [2.0, 3.0, 4.0]
+    assert result.wells["A1"].absorbance.ravel().tolist() == [2.0, 3.0, 4.0]
 
 
 def test_scalar_divide_plate():
@@ -188,7 +191,7 @@ def test_scalar_divide_plate():
 
     result = plate / 2.0
 
-    assert result.wells["A1"].absorbance.tolist() == [1.0, 2.0, 3.0]
+    assert result.wells["A1"].absorbance.ravel().tolist() == [1.0, 2.0, 3.0]
 
 
 def test_reflected_scalar_multiply_plate():
@@ -196,11 +199,11 @@ def test_reflected_scalar_multiply_plate():
 
     result = 2.0 * plate
 
-    assert result.wells["A1"].absorbance.tolist() == [2.0, 4.0, 6.0]
+    assert result.wells["A1"].absorbance.ravel().tolist() == [2.0, 4.0, 6.0]
 
 
 def test_scalar_op_keeps_left_name_and_config():
-    config = pr.AssayConfig(volume=150.0)
+    config = pr.AssayConfig(kinetics_fn=pr.kinetics_equations.linear_enzyme_units(volume=150.0))
     plate = make_plate({"A1": make_well([1.0, 2.0, 3.0])}, name="reaction", config=config)
 
     result = plate * 2.0

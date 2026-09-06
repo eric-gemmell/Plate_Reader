@@ -3,6 +3,8 @@ import numpy as np
 
 from ..models.kinetics import PlateData, WellData
 
+MOCK_WAVELENGTH = 405.0
+
 
 def generate_kinetic_plate(
     slope: float = 0.01,
@@ -20,6 +22,7 @@ def generate_kinetic_plate(
             well_data = WellData(
                 time=time.copy(),
                 absorbance=concentration.copy(),
+                wavelengths=np.array([MOCK_WAVELENGTH]),
                 concentration=concentration.copy(),
                 slope=slope,
                 intercept=intercept,
@@ -38,6 +41,7 @@ def generate_unprocessed_plate(plate_name: str = "Mock Unprocessed Plate") -> Pl
             well_data = WellData(
                 time=np.array([0.0]),
                 absorbance=np.array([0.1]),
+                wavelengths=np.array([MOCK_WAVELENGTH]),
             )
             plate.add_well_data(f"{row}{col}", well_data)
     return plate
@@ -50,6 +54,7 @@ def generate_single_value_plate(value: float = 1.0, plate_name: str = "Mock Plat
             well_data = WellData(
                 time=np.array([0.0]),
                 absorbance=np.array([value]),
+                wavelengths=np.array([MOCK_WAVELENGTH]),
                 concentration=np.array([value]),
             )
             plate.add_well_data(f"{row}{col}", well_data)

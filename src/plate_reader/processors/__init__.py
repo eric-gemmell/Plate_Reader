@@ -6,7 +6,6 @@ from .kinetics import (
     compute_kinetics_well,
     process_plate_data,
     correct_for_hydrolysis,
-    concentration_from_absorption,
 )
 
 __all__ = [
@@ -16,5 +15,4 @@ __all__ = [
     'compute_kinetics_well',
     'process_plate_data',
     'correct_for_hydrolysis',
-    'concentration_from_absorption',
 ]

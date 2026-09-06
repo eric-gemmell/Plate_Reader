@@ -7,6 +7,8 @@ from .plate import (
 
 from .kinetics import (
     AssayConfig,
+    DEFAULT_CONC_FN,
+    DEFAULT_KINETICS_FN,
     WellData,
     PlateData,
 )
@@ -26,6 +28,8 @@ __all__ = [
     'Well',
     'PlateLayout',
     'AssayConfig',
+    'DEFAULT_CONC_FN',
+    'DEFAULT_KINETICS_FN',
     'WellData',
     'PlateData',
     'Experiment',

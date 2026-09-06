@@ -24,6 +24,8 @@ import pytest
 
 import plate_reader as pr
 
+WAVELENGTH = np.array([405.0])
+
 
 def make_well(absorbance, time=None, config=None):
     """Build a raw (absorbance-mode) WellData."""
@@ -33,6 +35,7 @@ def make_well(absorbance, time=None, config=None):
     return pr.WellData(
         time=np.asarray(time, dtype=float),
         absorbance=absorbance,
+        wavelengths=WAVELENGTH.copy(),
         config=config,
     )
 
@@ -56,7 +59,7 @@ def test_subtract_absorbance_no_config():
     result = a - b
 
     assert isinstance(result, pr.WellData)
-    assert result.absorbance.tolist() == [0.5, 1.5, 2.5]
+    assert result.absorbance.ravel().tolist() == [0.5, 1.5, 2.5]
 
 
 def test_add_absorbance_no_config():
@@ -65,7 +68,7 @@ def test_add_absorbance_no_config():
 
     result = a + b
 
-    assert result.absorbance.tolist() == [1.5, 2.5, 3.5]
+    assert result.absorbance.ravel().tolist() == [1.5, 2.5, 3.5]
 
 
 def test_subtract_preserves_time():
@@ -98,12 +101,12 @@ def test_subtract_returns_new_object_without_mutating_operands():
 
     assert result is not a
     assert result is not b
-    assert a.absorbance.tolist() == [1.0, 2.0, 3.0]
-    assert b.absorbance.tolist() == [0.5, 0.5, 0.5]
+    assert a.absorbance.ravel().tolist() == [1.0, 2.0, 3.0]
+    assert b.absorbance.ravel().tolist() == [0.5, 0.5, 0.5]
 
 
 def test_subtract_preserves_shared_config():
-    config = pr.AssayConfig(volume=150.0)
+    config = pr.AssayConfig(kinetics_fn=pr.kinetics_equations.linear_enzyme_units(volume=150.0))
     a = make_well([1.0, 2.0, 3.0], config=config)
     b = make_well([0.5, 0.5, 0.5], config=config)
 
@@ -112,18 +115,31 @@ def test_subtract_preserves_shared_config():
     assert result.config is config
 
 
-def test_subtract_allows_equal_valued_configs():
-    a = make_well([1.0, 2.0, 3.0], config=pr.AssayConfig(volume=150.0))
-    b = make_well([0.5, 0.5, 0.5], config=pr.AssayConfig(volume=150.0))
+def test_subtract_requires_the_same_config_object():
+    """Configs now hold functions, so they compare by identity.
 
-    result = a - b  # distinct objects, equal values -> allowed
+    Two AssayConfigs built from identical arguments hold *different* closure
+    objects and are not interchangeable; wells to be combined must share one
+    config object.
+    """
+    config = pr.AssayConfig(
+        kinetics_fn=pr.kinetics_equations.linear_enzyme_units(volume=150.0)
+    )
+    a = make_well([1.0, 2.0, 3.0], config=config)
+    b = make_well([0.5, 0.5, 0.5], config=config)
 
-    assert result.absorbance.tolist() == [0.5, 1.5, 2.5]
+    assert (a - b).absorbance.ravel().tolist() == [0.5, 1.5, 2.5]
+
+    equivalent = pr.AssayConfig(
+        kinetics_fn=pr.kinetics_equations.linear_enzyme_units(volume=150.0)
+    )
+    with pytest.raises(ValueError):
+        a - make_well([0.5, 0.5, 0.5], config=equivalent)
 
 
 def test_subtract_mismatched_config_raises():
-    a = make_well([1.0, 2.0, 3.0], config=pr.AssayConfig(volume=150.0))
-    b = make_well([0.5, 0.5, 0.5], config=pr.AssayConfig(volume=200.0))
+    a = make_well([1.0, 2.0, 3.0], config=pr.AssayConfig(kinetics_fn=pr.kinetics_equations.linear_enzyme_units(volume=150.0)))
+    b = make_well([0.5, 0.5, 0.5], config=pr.AssayConfig(kinetics_fn=pr.kinetics_equations.linear_enzyme_units(volume=200.0)))
 
     with pytest.raises(ValueError):
         a - b
@@ -199,8 +215,8 @@ def test_kinetics_subtraction_returns_new_object_without_mutating_operands():
 
 
 def test_kinetics_subtraction_drops_absorbance_time_and_config():
-    a = make_kinetics_well(0.75, config=pr.AssayConfig(volume=150.0), absorbance=[1.0, 2.0, 3.0])
-    b = make_kinetics_well(0.25, config=pr.AssayConfig(volume=200.0), absorbance=[4.0, 5.0, 6.0])
+    a = make_kinetics_well(0.75, config=pr.AssayConfig(kinetics_fn=pr.kinetics_equations.linear_enzyme_units(volume=150.0)), absorbance=[1.0, 2.0, 3.0])
+    b = make_kinetics_well(0.25, config=pr.AssayConfig(kinetics_fn=pr.kinetics_equations.linear_enzyme_units(volume=200.0)), absorbance=[4.0, 5.0, 6.0])
 
     result = a - b
 
@@ -210,8 +226,8 @@ def test_kinetics_subtraction_drops_absorbance_time_and_config():
 
 
 def test_kinetics_subtraction_allows_differing_configs():
-    a = make_kinetics_well(0.75, config=pr.AssayConfig(volume=150.0))
-    b = make_kinetics_well(0.25, config=pr.AssayConfig(volume=200.0))
+    a = make_kinetics_well(0.75, config=pr.AssayConfig(kinetics_fn=pr.kinetics_equations.linear_enzyme_units(volume=150.0)))
+    b = make_kinetics_well(0.25, config=pr.AssayConfig(kinetics_fn=pr.kinetics_equations.linear_enzyme_units(volume=200.0)))
 
     result = a - b  # no config check in kinetics mode
 
@@ -255,7 +271,7 @@ def test_scalar_add_absorbance():
 
     result = w + 1.0
 
-    assert result.absorbance.tolist() == [2.0, 3.0, 4.0]
+    assert result.absorbance.ravel().tolist() == [2.0, 3.0, 4.0]
 
 
 def test_scalar_subtract_absorbance():
@@ -263,7 +279,7 @@ def test_scalar_subtract_absorbance():
 
     result = w - 1.0
 
-    assert result.absorbance.tolist() == [0.0, 1.0, 2.0]
+    assert result.absorbance.ravel().tolist() == [0.0, 1.0, 2.0]
 
 
 def test_scalar_multiply_absorbance():
@@ -271,7 +287,7 @@ def test_scalar_multiply_absorbance():
 
     result = w * 2.0
 
-    assert result.absorbance.tolist() == [2.0, 4.0, 6.0]
+    assert result.absorbance.ravel().tolist() == [2.0, 4.0, 6.0]
 
 
 def test_scalar_divide_absorbance():
@@ -279,7 +295,7 @@ def test_scalar_divide_absorbance():
 
     result = w / 2.0
 
-    assert result.absorbance.tolist() == [1.0, 2.0, 3.0]
+    assert result.absorbance.ravel().tolist() == [1.0, 2.0, 3.0]
 
 
 def test_reflected_scalar_multiply_absorbance():
@@ -287,7 +303,7 @@ def test_reflected_scalar_multiply_absorbance():
 
     result = 2.0 * w
 
-    assert result.absorbance.tolist() == [2.0, 4.0, 6.0]
+    assert result.absorbance.ravel().tolist() == [2.0, 4.0, 6.0]
 
 
 def test_reflected_scalar_add_absorbance():
@@ -295,7 +311,7 @@ def test_reflected_scalar_add_absorbance():
 
     result = 1.0 + w
 
-    assert result.absorbance.tolist() == [2.0, 3.0, 4.0]
+    assert result.absorbance.ravel().tolist() == [2.0, 3.0, 4.0]
 
 
 def test_scalar_op_returns_new_object_without_mutating_operand():
@@ -304,11 +320,11 @@ def test_scalar_op_returns_new_object_without_mutating_operand():
     result = w * 2.0
 
     assert result is not w
-    assert w.absorbance.tolist() == [1.0, 2.0, 3.0]
+    assert w.absorbance.ravel().tolist() == [1.0, 2.0, 3.0]
 
 
 def test_scalar_op_preserves_config_and_time_in_absorbance_mode():
-    config = pr.AssayConfig(volume=150.0)
+    config = pr.AssayConfig(kinetics_fn=pr.kinetics_equations.linear_enzyme_units(volume=150.0))
     w = make_well([1.0, 2.0, 3.0], time=[0.0, 15.0, 30.0], config=config)
 
     result = w * 2.0
@@ -323,7 +339,7 @@ def test_scalar_op_preserves_config_and_time_in_absorbance_mode():
 # =========================================================================
 
 def test_scalar_multiply_kinetics_rate():
-    w = make_kinetics_well(0.5, config=pr.AssayConfig(volume=150.0))
+    w = make_kinetics_well(0.5, config=pr.AssayConfig(kinetics_fn=pr.kinetics_equations.linear_enzyme_units(volume=150.0)))
 
     result = w * 2.0
 
@@ -348,7 +364,7 @@ def test_scalar_add_kinetics_rate():
 
 
 def test_scalar_op_drops_absorbance_time_and_config_in_kinetics_mode():
-    w = make_kinetics_well(0.5, config=pr.AssayConfig(volume=150.0), absorbance=[1.0, 2.0, 3.0])
+    w = make_kinetics_well(0.5, config=pr.AssayConfig(kinetics_fn=pr.kinetics_equations.linear_enzyme_units(volume=150.0)), absorbance=[1.0, 2.0, 3.0])
 
     result = w * 2.0
 

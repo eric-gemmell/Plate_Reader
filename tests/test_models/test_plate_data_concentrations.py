@@ -11,6 +11,7 @@ def make_concentration_well(row_idx, col):
     well = pr.WellData(
         time=np.array(TIMES, dtype=float),
         absorbance=np.zeros(5),
+        wavelengths=np.array([405.0]),
     )
     well.concentration = np.array(concs, dtype=float)
     return well

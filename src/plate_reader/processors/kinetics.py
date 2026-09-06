@@ -1,103 +1,98 @@
 import numpy as np
-from scipy.stats import linregress
 
 from ..models import PlateData, WellData, WellID, AssayConfig
 
-
-def concentration_from_absorption(abs_vals: float, blank_abs: float, unit_abs: float, volume: float):
-    return ((abs_vals - blank_abs) / unit_abs) * (200.0 / volume)
+# Fields a kinetics_fn is allowed to set on a WellData when it returns a dict.
+_KINETIC_FIELDS = ("rate", "slope", "intercept", "r_squared", "status")
 
 
 def compute_concentration_well(well_data: WellData, config: AssayConfig) -> WellData:
+    """Apply ``config.conc_fn`` to every timepoint of one well.
+
+    The function sees one spectrum at a time and returns one concentration.
+    A NaN means the reading could not be trusted (every wavelength saturated,
+    say), so the first NaN is where the usable data stops.
+    """
     well_data.config = config
 
-    abs_vals = well_data.absorbance
-
-    # Find saturation point if cutoff is set
-    if config.absorption_cutoff is not None:
-        saturated_indices = np.where(abs_vals >= config.absorption_cutoff)[0]
-        if len(saturated_indices) > 0:
-            well_data.stop_index = saturated_indices[0]
-            well_data.status = "saturated"
-
-    # Compute concentration
-    well_data.concentration = concentration_from_absorption(
-        abs_vals, config.blank_absorption, config.unit_absorption, config.volume
+    n_times = well_data.absorbance.shape[0]
+    well_data.concentration = np.array(
+        [config.conc_fn(well_data.spectrum_at(i)) for i in range(n_times)],
+        dtype=np.float64,
     )
 
-    if well_data.status == "unknown":
-        well_data.status = "good"
+    unusable = np.flatnonzero(~np.isfinite(well_data.concentration))
+    if unusable.size:
+        well_data.stop_index = int(unusable[0])
+        well_data.status = "saturated"
+    else:
+        well_data.stop_index = None
+        if well_data.status == "unknown":
+            well_data.status = "good"
 
     return well_data
 
 
 def compute_concentration(plate_data: PlateData, config: AssayConfig) -> PlateData:
     plate_data.config = config
-    for well_id, well_data in plate_data.wells.items():
+    for well_data in plate_data.wells.values():
         compute_concentration_well(well_data, config)
-
     return plate_data
 
 
 def compute_kinetics_well(
     well_data: WellData,
-    min_points: int = 2,
-    well_id: str = ""
+    config: AssayConfig,
+    well_id: str = "",
 ) -> WellData:
+    """Hand the whole trace to ``config.kinetics_fn`` and store what it returns.
+
+    The function does its own fitting, so it is given the full time and
+    concentration arrays - NaNs included - and decides what to do with them.
+    It may return a number (the rate), a dict of fields, or None if the well
+    cannot be fitted.
+    """
     if well_data.concentration is None:
         well_data.status = "error"
         return well_data
 
-    # Determine which points to use
-    if well_data.stop_index is not None:
-        end_idx = well_data.stop_index
-    else:
-        end_idx = len(well_data.time)
+    result = config.kinetics_fn(well_data.time, well_data.concentration)
 
-    if end_idx < min_points:
-        print(f"failed to compute kinetics for well {well_id}, insufficient ({end_idx} out of {min_points}) points")
+    if result is None:
+        print(f"failed to compute kinetics for well {well_id}")
         well_data.status = "insufficient_points"
         return well_data
 
-    time_fit = well_data.time[:end_idx]
-    conc_fit = well_data.concentration[:end_idx]
+    if isinstance(result, dict):
+        unknown = set(result) - set(_KINETIC_FIELDS)
+        if unknown:
+            raise ValueError(
+                f"kinetics_fn returned unknown field(s) {sorted(unknown)}; "
+                f"expected any of {list(_KINETIC_FIELDS)}"
+            )
+        for name, value in result.items():
+            setattr(well_data, name, value)
+        if well_data.slope is None:
+            well_data.slope = well_data.rate
+    else:
+        well_data.rate = float(result)
+        well_data.slope = well_data.rate
 
-    # Remove any NaN or inf values
-    valid_mask = np.isfinite(time_fit) & np.isfinite(conc_fit)
-    time_fit = time_fit[valid_mask]
-    conc_fit = conc_fit[valid_mask]
-
-    if len(time_fit) < min_points:
-        well_data.status = "insufficient_valid_points"
-        return well_data
-
-    slope, intercept, r_value, p_value, std_err = linregress(time_fit, conc_fit)
-    well_data.rate = float(slope*60*1000*well_data.config.volume*1e-6)
-    well_data.slope = float(slope)  # Alias for compatibility
-    well_data.intercept = float(intercept)
-    well_data.r_squared = float(r_value ** 2)
-    well_data.status = "good"
+    if well_data.status in ("unknown", "good", "saturated"):
+        well_data.status = "good"
 
     return well_data
 
 
-def compute_kinetics(
-    plate_data: PlateData,
-    min_points: int = 2
-) -> PlateData:
+def compute_kinetics(plate_data: PlateData, config: AssayConfig) -> PlateData:
     for well_id, well_data in plate_data.wells.items():
-        compute_kinetics_well(well_data, min_points=min_points, well_id=well_id)
-
+        compute_kinetics_well(well_data, config, well_id=well_id)
     return plate_data
 
 
-def process_plate_data(
-    plate_data: PlateData,
-    config: AssayConfig,
-    min_points: int = 2
-) -> PlateData:
+def process_plate_data(plate_data: PlateData, config: AssayConfig) -> PlateData:
     compute_concentration(plate_data, config)
-    compute_kinetics(plate_data, min_points=min_points)
+    compute_kinetics(plate_data, config)
     return plate_data
 
 
@@ -127,7 +122,8 @@ def correct_for_hydrolysis(
         # Create new WellData with corrected rate
         corrected_data = WellData(
             time=rxn_data.time.copy(),
-            absorbance=rxn_data.absorbance.copy()
+            absorbance=rxn_data.absorbance.copy(),
+            wavelengths=rxn_data.wavelengths.copy(),
         )
         corrected_data.rate = corrected_rate
         corrected_data.slope = corrected_rate

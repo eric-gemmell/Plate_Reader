@@ -9,6 +9,10 @@ import string
 
 from ..models import WellID, PlateData, WellData
 
+# Wavelength assumed for the single-channel formats, which record only one
+# absorbance per well and never say which channel it came from.
+DEFAULT_WAVELENGTH = 405.0
+
 
 def parse_time_to_seconds(time_str: str) -> float:
     hours_match = re.search(r"(\d+)\s*h", time_str)
@@ -35,7 +39,11 @@ def _create_empty_plate_dict() -> Dict[WellID, Dict[str, list]]:
     }
 
 
-def parse_tecan_ascii(filename: str, time_increment: float = 15) -> PlateData:
+def parse_tecan_ascii(
+    filename: str,
+    time_increment: float = 15,
+    wavelength: float = DEFAULT_WAVELENGTH,
+) -> PlateData:
     # Detect encoding
     with open(filename, "rb") as f:
         rawdata = f.read()
@@ -80,14 +88,18 @@ def parse_tecan_ascii(filename: str, time_increment: float = 15) -> PlateData:
         if data["time"]:  # Only add wells with data
             well_data = WellData(
                 time=np.array(data["time"], dtype=np.float64),
-                absorbance=np.array(data["abs"], dtype=np.float64)
+                absorbance=np.array(data["abs"], dtype=np.float64),
+                wavelengths=np.array([wavelength], dtype=np.float64),
             )
             plate_data.add_well_data(well_id, well_data)
     
     return plate_data
 
 
-def parse_clariostar_csv(filename: str) -> PlateData:
+def parse_clariostar_csv(
+    filename: str,
+    wavelength: float = DEFAULT_WAVELENGTH,
+) -> PlateData:
     plate_dict = _create_empty_plate_dict()
     current_time = None
 
@@ -121,14 +133,18 @@ def parse_clariostar_csv(filename: str) -> PlateData:
         if data["time"]:
             well_data = WellData(
                 time=np.array(data["time"], dtype=np.float64),
-                absorbance=np.array(data["abs"], dtype=np.float64)
+                absorbance=np.array(data["abs"], dtype=np.float64),
+                wavelengths=np.array([wavelength], dtype=np.float64),
             )
             plate_data.add_well_data(well_id, well_data)
     
     return plate_data
 
 
-def parse_clariostar_excel(filename: str) -> PlateData:
+def parse_clariostar_excel(
+    filename: str,
+    wavelength: float = DEFAULT_WAVELENGTH,
+) -> PlateData:
     plate_dict = _create_empty_plate_dict()
     workbook = load_workbook(filename=filename, data_only=True)
     sheet = workbook.active
@@ -165,7 +181,8 @@ def parse_clariostar_excel(filename: str) -> PlateData:
         if data["time"]:
             well_data = WellData(
                 time=np.array(data["time"], dtype=np.float64),
-                absorbance=np.array(data["abs"], dtype=np.float64)
+                absorbance=np.array(data["abs"], dtype=np.float64),
+                wavelengths=np.array([wavelength], dtype=np.float64),
             )
             plate_data.add_well_data(well_id, well_data)
 
@@ -189,12 +206,14 @@ def _parse_excel_data_row(row: tuple, current_time: float, plate_dict: dict) -> 
 
 def load_plate_reader_data(filename: str, time_increment: float = 15) -> PlateData:
     extension = filename.split(".")[-1].lower()
-    
+
     if extension in ("asc", "txt"):
         return parse_tecan_ascii(filename, time_increment)
     elif extension == "csv":
         return parse_clariostar_csv(filename)
     elif extension == "xlsx":
+        if is_spectrum_workbook(filename):
+            return parse_clariostar_spectrum_excel(filename)
         return parse_clariostar_excel(filename)
     else:
         raise ValueError(f"Unsupported file format: .{extension}")
@@ -221,3 +240,123 @@ def load_plate_reader_data(filename: str, time_increment: float = 15) -> PlateDa
 #             plate_data.add_well_data(well_id, well_data)
 
 #     return plate_data
+
+
+# --- Spectral ClarioStar exports ---------------------------------------
+#
+# These files are laid out one well per row and one column per
+# (timepoint, wavelength) pair, so a 145-timepoint scan over 66 wavelengths
+# is 9570 data columns. Three header rows describe them:
+#
+#     Well | Content        | Raw Data (Abs Spectrum) | ...
+#          | Time           | 0 h                     | 0 h 30 min | ...
+#          | Wavelength [nm]| 405                     | 405        | ...
+#
+# The columns arrive in wavelength-major blocks, but nothing below relies on
+# that: each column is placed using its own two header values.
+
+_WELL_ID_PATTERN = re.compile(r"^([A-H])(\d{1,2})$")
+_N_HEADER_COLUMNS = 2  # 'Well' and 'Content'
+
+
+def normalise_well_id(raw: str) -> str:
+    """``'A01'`` -> ``'A1'``. Spectral exports zero-pad, the rest of us don't."""
+    match = _WELL_ID_PATTERN.match(str(raw).strip())
+    if not match:
+        raise ValueError(f"not a well ID: {raw!r}")
+    row_letter, column = match.groups()
+    return f"{row_letter}{int(column)}"
+
+
+def is_spectrum_workbook(filename: str) -> bool:
+    """True if this .xlsx is a spectrum export rather than a single-channel one."""
+    workbook = load_workbook(filename=filename, data_only=True, read_only=True)
+    try:
+        sheet = workbook.active
+        for row in sheet.iter_rows(min_row=1, max_row=40, max_col=2, values_only=True):
+            if len(row) > 1 and isinstance(row[1], str) and "Wavelength" in row[1]:
+                return True
+        return False
+    finally:
+        workbook.close()
+
+
+def parse_clariostar_spectrum_excel(filename: str) -> PlateData:
+    """Read a ClarioStar absorbance-spectrum export into a PlateData.
+
+    Each well ends up with ``absorbance`` shaped (n_times, n_wavelengths).
+    """
+    workbook = load_workbook(filename=filename, data_only=True, read_only=True)
+    try:
+        rows = workbook.active.iter_rows(values_only=True)
+
+        time_labels = None
+        wavelengths = None
+        well_rows = []
+
+        for row in rows:
+            if not row:
+                continue
+            label = row[1] if len(row) > 1 else None
+            if isinstance(label, str):
+                if label.strip() == "Time":
+                    time_labels = row[_N_HEADER_COLUMNS:]
+                    continue
+                if "Wavelength" in label:
+                    wavelengths = row[_N_HEADER_COLUMNS:]
+                    continue
+            if isinstance(row[0], str) and _WELL_ID_PATTERN.match(row[0].strip()):
+                well_rows.append(row)
+    finally:
+        workbook.close()
+
+    if time_labels is None or wavelengths is None:
+        raise ValueError(
+            f"{filename} does not look like a spectrum export: "
+            "no 'Time' and 'Wavelength [nm]' header rows found"
+        )
+
+    columns = [
+        (t, w)
+        for t, w in zip(time_labels, wavelengths)
+        if t is not None and w is not None
+    ]
+    if not columns:
+        raise ValueError(f"{filename} has no (time, wavelength) data columns")
+
+    # Time keeps its order of appearance; wavelengths are sorted ascending.
+    unique_times = list(dict.fromkeys(t for t, _ in columns))
+    unique_wavelengths = sorted({float(w) for _, w in columns})
+
+    time_position = {t: i for i, t in enumerate(unique_times)}
+    wavelength_position = {w: i for i, w in enumerate(unique_wavelengths)}
+
+    # Precomputed scatter targets, so each well is one vectorised assignment
+    # and the wavelength-major blocking never has to be assumed.
+    time_index = np.array([time_position[t] for t, _ in columns])
+    wavelength_index = np.array([wavelength_position[float(w)] for _, w in columns])
+
+    time = np.array([parse_time_to_seconds(str(t)) for t in unique_times], dtype=np.float64)
+    wavelength_axis = np.array(unique_wavelengths, dtype=np.float64)
+
+    plate_data = PlateData(plate_name=os.path.splitext(os.path.basename(filename))[0])
+
+    for row in well_rows:
+        values = np.array(
+            [
+                np.nan if v is None else float(v)
+                for v, (t, w) in zip(row[_N_HEADER_COLUMNS:], zip(time_labels, wavelengths))
+                if t is not None and w is not None
+            ],
+            dtype=np.float64,
+        )
+
+        absorbance = np.full((len(unique_times), len(unique_wavelengths)), np.nan)
+        absorbance[time_index, wavelength_index] = values
+
+        plate_data.add_well_data(
+            normalise_well_id(row[0]),
+            WellData(time=time.copy(), absorbance=absorbance, wavelengths=wavelength_axis.copy()),
+        )
+
+    return plate_data

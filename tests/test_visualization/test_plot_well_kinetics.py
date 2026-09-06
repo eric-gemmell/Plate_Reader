@@ -12,10 +12,10 @@ from plate_reader.testing import mock_generators
 FILES = Path(__file__).parent.parent / "files"
 
 pNPS_assay = pr.AssayConfig(
-    blank_absorption=0.042,
-    unit_absorption=10.801,
-    volume=200.0,
-    absorption_cutoff=3,
+    conc_fn=pr.concentration_equations.beer_lambert(
+        wavelength=405, blank=0.042, unit_absorption=10.801, volume=200.0, cutoff=3,
+    ),
+    kinetics_fn=pr.kinetics_equations.linear_enzyme_units(volume=200.0),
 )
 
 
@@ -45,7 +45,7 @@ def test_plot_well_kinetics_passes_correct_values(kinetic_plate):
                 continue
             assert well_id in plate
             assert np.array_equal(plate[well_id]["time"], well_data.time)
-            assert np.array_equal(plate[well_id]["values"], well_data.concentration)
+            assert np.array_equal(plate[well_id]["values"], well_data.concentration, equal_nan=True)
 
             if well_data.status == "good":
                 assert plate[well_id]["colour"] == "darkblue"

@@ -1,8 +1,15 @@
-__version__ = "1.0.0"
+__version__ = "2.0.0"
+
+# Equation libraries. Imported first: AssayConfig's defaults come from them.
+from . import concentration_equations
+from . import kinetics_equations
+from .spectrum import Spectrum
 
 # Core models
 from .models import (
     WellID,
+    DEFAULT_CONC_FN,
+    DEFAULT_KINETICS_FN,
     WellType,
     Well,
     PlateLayout,
@@ -22,6 +29,9 @@ from .io import (
     parse_tecan_ascii,
     parse_clariostar_csv,
     parse_clariostar_excel,
+    parse_clariostar_spectrum_excel,
+    is_spectrum_workbook,
+    normalise_well_id,
     import_tsv_layout,
     import_excel_layout,
     import_layout,
@@ -39,7 +49,6 @@ from .processors import (
     compute_kinetics,
     process_plate_data,
     correct_for_hydrolysis,
-    concentration_from_absorption,
 )
 
 # Visualization
@@ -57,6 +66,11 @@ from .visualization import (
 
 __all__ = [
     '__version__',
+    'concentration_equations',
+    'kinetics_equations',
+    'Spectrum',
+    'DEFAULT_CONC_FN',
+    'DEFAULT_KINETICS_FN',
     'WellID',
     'WellType',
     'Well',
@@ -73,6 +87,9 @@ __all__ = [
     'parse_tecan_ascii',
     'parse_clariostar_csv',
     'parse_clariostar_excel',
+    'parse_clariostar_spectrum_excel',
+    'is_spectrum_workbook',
+    'normalise_well_id',
     'import_tsv_layout',
     'import_excel_layout',
     'import_layout',
@@ -86,7 +103,6 @@ __all__ = [
     'compute_kinetics',
     'process_plate_data',
     'correct_for_hydrolysis',
-    'concentration_from_absorption',
     'display_layout',
     'plot_final_concentrations',
     'display_rates',
